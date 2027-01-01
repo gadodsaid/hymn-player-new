@@ -1,0 +1,21 @@
+name: unpack-temp
+on:
+  push:
+    paths:
+      - '.github/workflows/unpack-temp.yml'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack deploy zip into repo root
+        run: |
+          unzip -o hymn-player-deploy-v17.zip
+          rm hymn-player-deploy-v17.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "فك حزمة نشر v17 في جذر المستودع" || echo "nothing to commit"
+          git push
