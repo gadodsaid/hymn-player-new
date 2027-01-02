@@ -286,21 +286,21 @@ function searchHymns(list,q,cat,favIds,occasion,source){
   const use=full.length?full:scored;
   return use.sort((a,b)=>b.score-a.score||(a.h.title<b.h.title?-1:a.h.title>b.h.title?1:0)).map(x=>x.h);
 }
-const SCREENS=["home","library","hymn","singer","verses","sources","add","backup","offline"];
+const SCREENS=["home","library","hymn","singer","suggestions","verses","sources","add","backup","offline"];
 /* بيانات العمل دون إنترنت: المكتبة وملفات التطبيق والأيقونات (الأحجام تقريبية لشريط التقدّم) */
-const OFFLINE_CACHE="hymn-player-v16";
+const OFFLINE_CACHE="hymn-player-v18";
 const OFFLINE_ASSETS=[
- {url:"./",label:"صفحة التطبيق",size:23000},
- {url:"index.html",label:"صفحة التطبيق",size:23000},
- {url:"styles.css?v=16",label:"تنسيق التطبيق",size:9000},
- {url:"app.js?v=16",label:"برمجة التطبيق",size:91000},
- {url:"library.json?v=16",label:"مكتبة الترانيم",size:1127266},
+ {url:"./",label:"صفحة التطبيق",size:24162},
+ {url:"index.html",label:"صفحة التطبيق",size:24162},
+ {url:"styles.css?v=18",label:"تنسيق التطبيق",size:9403},
+ {url:"app.js?v=18",label:"برمجة التطبيق",size:94642},
+ {url:"library.json?v=18",label:"مكتبة الترانيم",size:1127266},
  {url:"manifest.webmanifest",label:"بيانات التثبيت",size:700},
  {url:"icons/icon-192.png",label:"أيقونة التطبيق",size:20390},
  {url:"icons/icon-512.png",label:"شعار التطبيق",size:110415},
  {url:"icons/icon-maskable-512.png",label:"أيقونة التطبيق",size:72274}
 ];
-const SHARE_URL="https://gadodsaid.github.io/hymn-player/";
+const SHARE_URL="https://gadodsaid.github.io/hymn-player-new/";
 const SHARE_TEXT="مساعد عازف الترانيم — موسوعة ترانيم إنجيلية للعازف والمرنّم: بحث وكوردات موثّقة المصدر وترتيب وميدلي وآيات مناسبة.\nنحو خدمة أفضل\nفكرة التطبيق: Samuel Samaan\n"+SHARE_URL;
 function hymnPlainText(h,semi,withChords){
   semi=semi||0;
@@ -522,7 +522,7 @@ let libraryLoaded=false;
 async function loadLibrary(){
   for(let attempt=0;attempt<2&&!libraryLoaded;attempt++){
     try{
-      const ctl=("AbortController" in window)?new AbortController():null;const to=ctl?setTimeout(()=>ctl.abort(),15000):null;let res;try{res=await fetch("library.json?v=16",{cache:"no-cache",signal:ctl?ctl.signal:undefined});}finally{if(to)clearTimeout(to);}
+      const ctl=("AbortController" in window)?new AbortController():null;const to=ctl?setTimeout(()=>ctl.abort(),15000):null;let res;try{res=await fetch("library.json?v=18",{cache:"no-cache",signal:ctl?ctl.signal:undefined});}finally{if(to)clearTimeout(to);}
       if(!res.ok)throw new Error("library "+res.status);
       LIBRARY=buildLibrary(await res.json());libraryLoaded=true;refreshHymns();
       setlist=setlist.filter(id=>hymns.some(h=>h.id===id));
@@ -575,8 +575,8 @@ function badge(h){
 }
 let lastOrdered=null;
 /* ===== تنقّل الشاشات المستقلة: زر رجوع حقيقي بلا دوران ===== */
-const SCREEN_NAMES={home:"الرئيسية",library:"الموسوعة",hymn:"الترنيمة",singer:"مكان المرنّم",verses:"الآيات",sources:"المصادر",add:"إضافة ترنيمة",backup:"النسخ الاحتياطي",offline:"تحميل البيانات"};
-let currentScreen="home",navIdx=0,routeKey="",pendingHymnId=null;
+const SCREEN_NAMES={home:"الرئيسية",library:"الموسوعة",hymn:"الترنيمة",singer:"مكان المرنّم",suggestions:"اقتراحات الترانيم",verses:"الآيات",sources:"المصادر",add:"إضافة ترنيمة",backup:"النسخ الاحتياطي",offline:"تحميل البيانات"};
+let currentScreen="home",navIdx=0,routeKey="",pendingHymnId=null,suggestionsRequested=false;
 const scrollMemory={};
 function routeHash(screen,hymnId){return screen==="hymn"&&hymnId?"#/hymn/"+encodeURIComponent(hymnId):"#/"+screen;}
 function rememberScroll(){scrollMemory[navIdx]=window.scrollY||0;}
@@ -587,11 +587,12 @@ function applyScreen(name,hymnId,restoreScroll){
     else{current=h;currentSemi=preferred[h.id]||0;renderHymn();}
   }
   currentScreen=name;
-  const tabName=name==="hymn"?((history.state&&history.state.from)||"library"):name;
+  const tabName=name==="hymn"?((history.state&&history.state.from)||"library"):(name==="suggestions"?"singer":name);
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.tab===tabName));
   document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id==="tab-"+name));
   stopScroll();stopMetro();
-  if(name==="singer"){renderSuggestions();renderSingerPicker();renderSetlist(lastOrdered);renderMedley();}
+  if(name==="singer"){renderMeetingOptions();renderSingerPicker();renderSetlist(lastOrdered);renderMedley();}
+  if(name==="suggestions")renderSuggestions();
   if(name==="verses")renderVerses();
   if(name==="library")renderLibrary();
   if(name==="sources")renderSources();
@@ -609,6 +610,7 @@ function updateBackLabels(){
 function navigate(name,opts){
   opts=opts||{};
   if(!SCREENS.includes(name))name="home";
+  if(name==="suggestions"&&!suggestionsRequested)name="singer";
   const hymnId=name==="hymn"?opts.hymnId:null;
   if(name==="hymn"&&!hymns.some(h=>h.id===hymnId))name="library";
   const key=name+(hymnId?"/"+hymnId:"");
@@ -629,6 +631,7 @@ function routeFromLocation(fromLoad){
   const m=location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/);
   let screen=m?m[1]:"home",hymnId=m&&m[2]?decodeURIComponent(m[2]):null;
   if(!SCREENS.includes(screen)){screen="home";hymnId=null;}
+  if(screen==="suggestions"&&!suggestionsRequested)screen="singer";
   if(screen==="hymn"){
     if(!hymns.some(h=>h.id===hymnId)){
       if(!libraryLoaded&&hymnId){pendingHymnId=hymnId;screen="library";hymnId=null;}
@@ -837,11 +840,14 @@ function renderMeetingOptions(){
   fillSelect(sin,singerItems,sinVal,($("#meetingSingerSearch")||{}).value);
 }
 function renderSuggestions(){
+  if(!suggestionsRequested)return;
   renderMeetingOptions();
   const occasion=resolveChoice($("#meetingOccasion").value,MEETING_OCCASIONS,MEETING_OCCASIONS[0]);
   const topic=resolveChoice($("#meetingTopic").value,MEETING_TOPICS,MEETING_TOPICS[0]);
   const singer=$("#meetingSinger").value.trim();
   const list=suggestHymns(hymns,occasion,topic,singer,[],24);
+  const ctx=$("#suggestionContext");
+  if(ctx)ctx.textContent="المناسبة: "+occasion+" • الموضوع: "+topic+" • المرنّم أو الفريق: "+(singer||"كل المرنّمين والفرق")+" • الاقتراحات المعروضة: "+list.length;
   $("#suggestionBox").innerHTML=list.length?list.map(h=>{
     const chosen=setlist.includes(h.id),pos=setlist.indexOf(h.id);
     const chords=h.lines&&h.lines.length?[...new Set(h.lines.flatMap(l=>l.chords))].join(" "):"";
@@ -855,16 +861,16 @@ function renderSuggestions(){
     '<div class="row"><button class="btn small '+(chosen?"danger":"primary")+'" data-pick="'+esc(h.id)+'">'+(chosen?"أزِل من المختارة":"اخترها")+"</button>"+
     '<button class="btn small" data-open2="'+esc(h.id)+'">افتحها</button>'+
     (safeUrl(h.sourceUrl)?'<a class="btn small" target="_blank" rel="noopener" href="'+esc(safeUrl(h.sourceUrl))+'">مصدرها</a>':"")+"</div></article>";
-  }).join(""):'<p class="muted">لا توجد اقتراحات بهذه الخيارات بعدُ. جرّب موضوعًا أو مرنّمًا آخر، أو اختر بنفسك من البحث أدناه.</p>';
+  }).join(""):'<p class="muted">لا توجد اقتراحات بهذه الخيارات بعدُ. ارجع وجرّب موضوعًا أو مرنّمًا آخر، أو اختر بنفسك من بحث مكان المرنّم.</p>';
   document.querySelectorAll("#suggestionBox [data-pick]").forEach(b=>b.onclick=()=>{toggleChosen(b.dataset.pick);renderSuggestions();renderSingerPicker();renderSetlist();renderMedley();});
   document.querySelectorAll("#suggestionBox [data-open2]").forEach(b=>b.onclick=()=>openHymn(b.dataset.open2));
 }
 ["meetingOccasion","meetingTopic","meetingSinger"].forEach(id=>{
-  $("#"+id).addEventListener("change",renderSuggestions);
+  $("#"+id).addEventListener("change",renderMeetingOptions);
   const search=$("#"+id+"Search");
   if(search)search.addEventListener("input",renderMeetingOptions);
 });
-$("#suggestHymnsBtn").onclick=renderSuggestions;
+$("#suggestHymnsBtn").onclick=()=>{suggestionsRequested=true;renderSuggestions();navigate("suggestions",{from:"singer"});};
 function renderSingerPicker(){
   const q=$("#singerSearchInput").value.trim();
   const found=searchHymns(hymns,q,"الكل",null);const list=q?found:found.sort((a,b)=>a.title<b.title?-1:a.title>b.title?1:0);
@@ -906,7 +912,7 @@ function renderSetlist(ordered){
     (x.reason?'<div class="reason">'+esc(x.reason)+"</div>":"")+"</div>"+
     '<button class="btn small" data-up="'+i+'">↑</button><button class="btn small" data-down="'+i+'">↓</button>'+
     '<button class="btn small danger" data-del="'+esc(x.hymn.id)+'">احذف</button></div>'
-  ).join(""):'<p class="muted">لم تختر ترانيمَ بعدُ. اختر من الخطوة الأولى أعلاه.</p>';
+  ).join(""):'<p class="muted">لم تختر ترانيمَ بعدُ. اضغط «اقترح لي ترانيم» أو اختر بنفسك من البحث أعلاه.</p>';
   const move=(i,d)=>{const j=i+d;if(j<0||j>=setlist.length)return;[setlist[i],setlist[j]]=[setlist[j],setlist[i]];lastOrdered=null;save();renderSuggestions();renderSingerPicker();renderSetlist();renderMedley();};
   const box=$("#setlistBox");
   box.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>move(+b.dataset.up,-1));

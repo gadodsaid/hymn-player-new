@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 <header class="topbar">
@@ -91,7 +91,7 @@
       <button class="btn ghost" data-back data-fallback="home" type="button">→ رجوع</button>
       <h2>الموسوعة والبحث</h2>
     </div>
-    <div class="searchbar sticky-search">
+    <div class="searchbar library-search">
       <input id="searchInput" type="search" placeholder="ابحث بالاسم أو كلمة مفتاحية…" aria-label="بحث">
       <select id="categoryFilter" aria-label="التصنيف"><option value="الكل" selected>الكل</option></select>
       <select id="sourceFilter" aria-label="مصدر الترنيمة"><option value="كل المصادر" selected>كل المصادر</option></select>
@@ -134,8 +134,7 @@
       </label>
       <button class="btn primary big" id="suggestHymnsBtn" type="button">اقترح لي ترانيم</button>
     </div>
-    <p class="muted">اضغط أي قائمة لتظهر خياراتها وتختار منها، أو اكتب في خانة البحث فوقها لتصفية الخيارات. الاقتراحات من الموسوعة بحسب المناسبة والموضوع والمرنّم أو الفريق، وعدد الترانيم المنسوبة ظاهر بجانب الاسم. اختر منها إن أردت، أو اختر بنفسك من البحث في الأسفل.</p>
-    <div id="suggestionBox" class="cards"></div>
+    <p class="muted">اضغط أي قائمة لتظهر خياراتها وتختار منها، أو اكتب في خانة البحث فوقها لتصفية الخيارات. الاقتراحات لا تظهر هنا؛ عند ضغط «اقترح لي ترانيم» تفتح في شاشة مستقلة بحسب المناسبة والموضوع والمرنّم أو الفريق. أو اختر بنفسك من البحث في الأسفل.</p>
 
     <h3 class="step">٢) أو اختر ترانيمك بنفسك</h3>
     <div class="searchbar">
@@ -153,6 +152,19 @@
 
     <h3 class="step">٤) اقتراحات الميدلي</h3>
     <div id="medleyBox"></div>
+  </section>
+
+  <!-- شاشة اقتراحات الترانيم: مستقلة، ولا تظهر إلا بعد ضغط الزر -->
+  <section id="tab-suggestions" class="panel screen">
+    <div class="screen-head">
+      <button class="btn ghost" data-back data-fallback="singer" type="button">→ رجوع</button>
+      <h2>اقترح لي ترانيم</h2>
+    </div>
+    <p id="suggestionContext" class="muted"></p>
+    <div id="suggestionBox" class="cards"></div>
+    <div class="row">
+      <button class="btn ghost" data-back data-fallback="singer" type="button">→ رجوع</button>
+    </div>
   </section>
 
   <!-- شاشة الآيات -->
@@ -276,6 +288,6 @@
 
 <button id="setlistFab" type="button" aria-label="قائمة الترانيم المختارة">🎵 قائمة الترانيم<span class="fab-count" id="setlistFabCount">0</span></button>
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
