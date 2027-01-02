@@ -288,13 +288,13 @@ function searchHymns(list,q,cat,favIds,occasion,source){
 }
 const SCREENS=["home","library","hymn","singer","suggestions","verses","sources","add","backup","offline"];
 /* بيانات العمل دون إنترنت: المكتبة وملفات التطبيق والأيقونات (الأحجام تقريبية لشريط التقدّم) */
-const OFFLINE_CACHE="hymn-player-v18";
+const OFFLINE_CACHE="hymn-player-v19";
 const OFFLINE_ASSETS=[
- {url:"./",label:"صفحة التطبيق",size:24162},
- {url:"index.html",label:"صفحة التطبيق",size:24162},
- {url:"styles.css?v=18",label:"تنسيق التطبيق",size:9403},
- {url:"app.js?v=18",label:"برمجة التطبيق",size:94642},
- {url:"library.json?v=18",label:"مكتبة الترانيم",size:1127266},
+ {url:"./",label:"صفحة التطبيق",size:25813},
+ {url:"index.html",label:"صفحة التطبيق",size:25813},
+ {url:"styles.css?v=19",label:"تنسيق التطبيق",size:9403},
+ {url:"app.js?v=19",label:"برمجة التطبيق",size:99201},
+ {url:"library.json?v=19",label:"مكتبة الترانيم",size:1127266},
  {url:"manifest.webmanifest",label:"بيانات التثبيت",size:700},
  {url:"icons/icon-192.png",label:"أيقونة التطبيق",size:20390},
  {url:"icons/icon-512.png",label:"شعار التطبيق",size:110415},
@@ -522,7 +522,7 @@ let libraryLoaded=false;
 async function loadLibrary(){
   for(let attempt=0;attempt<2&&!libraryLoaded;attempt++){
     try{
-      const ctl=("AbortController" in window)?new AbortController():null;const to=ctl?setTimeout(()=>ctl.abort(),15000):null;let res;try{res=await fetch("library.json?v=18",{cache:"no-cache",signal:ctl?ctl.signal:undefined});}finally{if(to)clearTimeout(to);}
+      const ctl=("AbortController" in window)?new AbortController():null;const to=ctl?setTimeout(()=>ctl.abort(),15000):null;let res;try{res=await fetch("library.json?v=19",{cache:"no-cache",signal:ctl?ctl.signal:undefined});}finally{if(to)clearTimeout(to);}
       if(!res.ok)throw new Error("library "+res.status);
       LIBRARY=buildLibrary(await res.json());libraryLoaded=true;refreshHymns();
       setlist=setlist.filter(id=>hymns.some(h=>h.id===id));
@@ -1119,7 +1119,7 @@ async function downloadOfflineData(mode){
   store.set("offlineCleared",0);
   if(msg){msg.className="muted";msg.textContent=(mode==="update"?"جارٍ تحديث البيانات…":"جارٍ تحميل البيانات…")+" لا تغلق الصفحة حتى يكتمل.";}
   await renderOfflineStatus();
-  try{await navigator.serviceWorker.register("sw.js",{updateViaCache:"none"});}catch(e){}
+  try{watchSwRegistration(await navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));}catch(e){}
   const totalKnown=OFFLINE_ASSETS.reduce((s,a)=>s+a.size,0);
   let done=0;
   setOfflineProgress(0,totalKnown,"");
@@ -1207,7 +1207,7 @@ async function clearOfflineData(){
   await renderOfflineStatus();
   return true;
 }
-async function shareApp(){
+async function shareApp(btn){
   if(navigator.share){
     try{
       await navigator.share({title:"مساعد عازف الترانيم",text:SHARE_TEXT.replace("\n"+SHARE_URL,""),url:SHARE_URL});
@@ -1216,26 +1216,137 @@ async function shareApp(){
       if(e&&e.name==="AbortError")return false;
     }
   }
-  const ok=await copyText(SHARE_TEXT,"نُسخ رابط التطبيق ونص المشاركة ✓");
+  let ok=false;
+  try{await navigator.clipboard.writeText(SHARE_URL);ok=true;}catch(e){ok=false;}
+  const fallback=$("#shareAppFallback");
+  if(ok){
+    if(fallback)fallback.hidden=true;
+    if(btn){btn.textContent="✓ نُسخ الرابط";clearTimeout(btn._shareTimer);btn._shareTimer=setTimeout(()=>{btn.textContent="🔗 مشاركة التطبيق";},2500);}
+    toast("نُسخ رابط التطبيق ✓");
+  }else{
+    if(fallback)fallback.hidden=false;
+    toast("تعذّر النسخ على هذا الجهاز، والرابط ظاهر أعلى الصفحة");
+  }
   const msg=$("#offlineMsg");
   if(msg&&currentScreen==="offline"){
-    if(ok){msg.className="status-ok";msg.textContent="نُسخ رابط التطبيق ونص المشاركة ✓ الصقه أينما تريد.";}
+    if(ok){msg.className="status-ok";msg.textContent="نُسخ رابط التطبيق ✓ الصقه أينما تريد.";}
     else{msg.className="error";msg.textContent="تعذّر النسخ على هذا الجهاز. رابط التطبيق: "+SHARE_URL;}
   }
   return ok;
 }
+/* فحص التحديثات: تلقائي عند الفتح ويدوي بالزر، وتنبيه عند وجود إصدار جديد */
+let swRegistration=null,waitingWorker=null,watchedRegistration=null,updateRequested=false,updateReloading=false;
+function setUpdateStatus(text){
+  const el=$("#updateStatus");if(!el)return;
+  el.textContent=text||"";el.hidden=!text;
+}
+function showUpdateAlert(worker){
+  if(worker)waitingWorker=worker;
+  const alert=$("#updateAlert");if(alert)alert.hidden=false;
+  setUpdateStatus("");
+}
+function watchSwRegistration(reg){
+  if(!reg)return;
+  swRegistration=reg;
+  if(reg.waiting&&navigator.serviceWorker.controller)showUpdateAlert(reg.waiting);
+  if(watchedRegistration===reg||typeof reg.addEventListener!=="function")return;
+  watchedRegistration=reg;
+  reg.addEventListener("updatefound",()=>{
+    const nw=reg.installing;if(!nw||typeof nw.addEventListener!=="function")return;
+    nw.addEventListener("statechange",()=>{
+      if(nw.state==="installed"&&navigator.serviceWorker.controller)showUpdateAlert(reg.waiting||nw);
+    });
+  });
+}
+function waitForInstalling(reg){
+  return new Promise(resolve=>{
+    const nw=reg.installing;
+    if(!nw||typeof nw.addEventListener!=="function")return resolve(false);
+    let done=false;const finish=v=>{if(!done){done=true;resolve(v);}};
+    nw.addEventListener("statechange",()=>{
+      if(nw.state==="installed")finish(true);
+      else if(nw.state==="redundant")finish(false);
+    });
+    setTimeout(()=>finish(false),20000);
+  });
+}
+async function checkForUpdates(manual){
+  const btn=$("#checkUpdateBtn");
+  if(!("serviceWorker" in navigator)){
+    if(manual)setUpdateStatus("فحص التحديثات غير متاح على هذا المتصفح.");
+    return false;
+  }
+  if(btn&&manual){btn.disabled=true;btn.style.opacity="0.6";btn.textContent="جارٍ التحقق من التحديثات…";}
+  try{
+    let reg=swRegistration;
+    if(!reg){
+      reg=await navigator.serviceWorker.register("sw.js",{updateViaCache:"none"});
+      watchSwRegistration(reg);
+    }
+    await reg.update();
+    if(reg.installing)await waitForInstalling(reg);
+    const waiting=reg.waiting||waitingWorker;
+    if(waiting&&waiting.state!=="redundant"&&navigator.serviceWorker.controller){
+      showUpdateAlert(waiting);
+      if(btn)btn.textContent="تحقق من التحديثات";
+      return true;
+    }
+    if(manual){
+      setUpdateStatus("أنت على أحدث إصدار ✓");
+      if(btn){
+        btn.textContent="أنت على أحدث إصدار";
+        clearTimeout(btn._updateTimer);
+        btn._updateTimer=setTimeout(()=>{btn.textContent="تحقق من التحديثات";},3000);
+      }
+    }
+    return false;
+  }catch(e){
+    if(manual){
+      setUpdateStatus("تعذّر التحقق من التحديثات. تحقّق من الاتصال ثم حاول من جديد.");
+      if(btn)btn.textContent="تحقق من التحديثات";
+    }
+    return false;
+  }finally{
+    if(btn){btn.disabled=false;btn.style.opacity="";}
+  }
+}
+function applyUpdate(){
+  if(updateReloading)return;
+  updateRequested=true;
+  const btn=$("#applyUpdateBtn");
+  if(btn){btn.disabled=true;btn.style.opacity="0.6";btn.textContent="جارٍ التحديث…";}
+  const worker=waitingWorker||(swRegistration&&swRegistration.waiting);
+  if(worker&&worker.state!=="activated"&&worker.state!=="redundant"){
+    worker.postMessage({type:"SKIP_WAITING"});
+    return;
+  }
+  updateReloading=true;
+  location.reload();
+}
+function initUpdateCheck(){
+  const checkBtn=$("#checkUpdateBtn");
+  if(checkBtn)checkBtn.onclick=()=>checkForUpdates(true);
+  const applyBtn=$("#applyUpdateBtn");
+  if(applyBtn)applyBtn.onclick=()=>applyUpdate();
+  if(!("serviceWorker" in navigator))return;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(updateRequested&&!updateReloading){updateReloading=true;location.reload();}
+  });
+  /* بعد مسح البيانات المحملة لا نعيد التسجيل تلقائيًا احترامًا لاختيار المستخدم؛ الزر اليدوي يفحص عند ضغطه */
+  if(!store.get("offlineCleared",0))checkForUpdates(false);
+}
 $("#downloadDataBtn").onclick=()=>downloadOfflineData("download");
 $("#updateDataBtn").onclick=()=>downloadOfflineData("update");
 $("#clearDataBtn").onclick=()=>clearOfflineData();
-document.querySelectorAll(".share-app-btn").forEach(b=>b.onclick=()=>shareApp());
+document.querySelectorAll(".share-app-btn").forEach(b=>b.onclick=()=>shareApp(b));
 window.addEventListener("online",()=>renderOfflineStatus());
 window.addEventListener("offline",()=>renderOfflineStatus());
-window.__hymnApp={downloadOfflineData,clearOfflineData,shareApp,offlineStatus,renderOfflineStatus};
+window.__hymnApp={downloadOfflineData,clearOfflineData,shareApp,checkForUpdates,applyUpdate,offlineStatus,renderOfflineStatus};
 
 let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("#installBtn").classList.remove("hidden");});
 $("#installBtn").onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("#installBtn").classList.add("hidden");};
-if("serviceWorker" in navigator&&!store.get("offlineCleared",0))navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
+initUpdateCheck();
 
 renderLibrary();renderSources();renderMeetingOptions();renderVerses();
 routeFromLocation(true);
